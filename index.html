@@ -23,25 +23,35 @@
     <div id="chat-history-list"></div>
 
     <div class="sidebar-footer">
-      <button class="user-profile-btn" onclick="openNameModal()" title="Set your display name">
+      <button class="user-profile-btn" onclick="openNameModal()" title="Customize profile & PFP">
         <div class="user-avatar-circle" id="sidebar-avatar">G</div>
         <div class="user-profile-info">
           <span class="user-profile-name" id="sidebar-username">Guest</span>
-          <span class="user-profile-sub">Click to set name</span>
+          <span class="user-profile-sub">Edit profile & PFP</span>
         </div>
       </button>
     </div>
   </aside>
 
-  <!-- Name Settings Modal -->
+  <!-- Profile & PFP Settings Modal -->
   <div class="modal-backdrop" id="name-modal">
     <div class="modal-card">
       <h2>Personalize Sync</h2>
-      <p>Enter your name so Solbat 1.1 knows what to call you.</p>
+      <p>Set your display name and profile picture.</p>
+
+      <div class="pfp-upload-row">
+        <div class="pfp-preview-circle" id="modal-pfp-preview">G</div>
+        <div class="pfp-btns">
+          <input type="file" id="pfp-file-input" accept="image/*" style="display:none" />
+          <button class="modal-cancel" onclick="document.getElementById('pfp-file-input').click()">Upload PFP</button>
+          <button class="modal-cancel" onclick="removeCustomPfp()" style="color:#fca5a5;">Reset</button>
+        </div>
+      </div>
+
       <input type="text" id="name-input" placeholder="Your name (e.g. Alex)" maxlength="40" />
       <div class="modal-actions">
         <button class="modal-cancel" onclick="closeNameModal()">Cancel</button>
-        <button class="modal-save" onclick="saveUserName()">Save</button>
+        <button class="modal-save" onclick="saveUserProfile()">Save</button>
       </div>
     </div>
   </div>
@@ -103,6 +113,7 @@
       <div class="admin-top">
         <span>⚡ SOLBAT 1.1 CONSOLE — <span id="admin-user-label" style="color:#fff;">User: Guest</span></span>
         <div class="admin-top-right">
+          <span class="timer-pill" id="live-thought-timer">⏱️ 0s</span>
           <button class="server-toggle-btn" id="server-toggle-btn" onclick="toggleServerOffline()">🟢 Server: ONLINE</button>
           <span class="status-pill" id="admin-status">Ready</span>
         </div>
@@ -122,11 +133,12 @@
 
       <div class="admin-controls">
         <button class="smart-autofill-btn" onclick="smartAutoFill()">✨ Smart Fill</button>
+        <button class="google-btn" onclick="googleActivePrompt()">🔍 Google Prompt</button>
+        <button class="math-btn" onclick="solveMathPrompt()">🧮 Solve Math</button>
         <button class="refusal-btn" onclick="fillPreset('refusal')">🛡️ Policy Refusal</button>
         <button class="quick-btn" onclick="fillPreset('greeting')">👋 Greeting</button>
         <button class="quick-btn" onclick="fillPreset('identity')">🤖 Who I Am</button>
         <button class="quick-btn" onclick="fillPreset('thanks')">👍 Welcome</button>
-        <button class="quick-btn" onclick="fillPreset('standby')">⏳ Stand By</button>
         <button class="translate-btn" onclick="translatePromptToEnglish()">🌐 To English</button>
         <button class="translate-btn" onclick="translateReplyToUserLang()">🔄 Reply Back</button>
         <button class="error-trigger-btn" onclick="triggerFakeError()">⚠️ Error</button>
