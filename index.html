@@ -56,6 +56,102 @@
     </div>
   </div>
 
+  <!-- Visual Style Settings Modal -->
+  <div class="modal-backdrop" id="style-modal">
+    <div class="modal-card style-modal-card">
+      <div class="style-modal-header">
+        <h2>Visual style</h2>
+        <button class="icon-btn" onclick="closeStyleModal()" title="Close">✕</button>
+      </div>
+
+      <!-- Color Mode -->
+      <div class="style-row">
+        <div class="style-row-text">
+          <div class="style-title">Color mode</div>
+          <div class="style-desc">Use light or dark colors, or follow your system setting</div>
+        </div>
+        <div class="mode-cards">
+          <button class="mode-card" id="mode-system" onclick="setColorMode('system')" title="System">
+            <span class="mode-split"></span>
+          </button>
+          <button class="mode-card" id="mode-light" onclick="setColorMode('light')" title="Light">
+            <span class="mode-light-box"></span>
+          </button>
+          <button class="mode-card" id="mode-dark" onclick="setColorMode('dark')" title="Dark">
+            <span class="mode-dark-box"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- High Contrast Mode -->
+      <div class="style-row">
+        <div class="style-row-text">
+          <div class="style-title">High contrast mode</div>
+          <div class="style-desc">Make muted text, icons, and controls easier to see</div>
+        </div>
+        <select class="style-select" id="contrast-select" onchange="setHighContrast(this.value)">
+          <option value="off">Off</option>
+          <option value="on">High</option>
+        </select>
+      </div>
+
+      <!-- Theme Preset -->
+      <div class="style-row">
+        <div class="style-row-text">
+          <div class="style-title">Theme</div>
+          <div class="style-desc">Start with a preset, then adjust its colors</div>
+        </div>
+        <div class="style-control-group">
+          <button class="icon-btn" onclick="resetVisualStyle()" title="Reset visual style">↺</button>
+          <select class="style-select" id="theme-preset-select" onchange="applyThemePreset(this.value)">
+            <option value="default">Aa Sync Default</option>
+            <option value="midnight">Aa Midnight</option>
+            <option value="lolbit" id="lolbit-theme-option" style="display:none;">🦊 Lolbit</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Accent -->
+      <div class="style-row">
+        <div class="style-row-text">
+          <div class="style-title">Accent</div>
+          <div class="style-desc">Set the color for highlights and selected controls</div>
+        </div>
+        <select class="style-select" id="accent-select" onchange="setAccentColor(this.value)">
+          <option value="default">⚪ Default</option>
+          <option value="blue">🔵 Blue</option>
+          <option value="purple">🟣 Purple</option>
+          <option value="orange">🟠 Orange</option>
+          <option value="lolbit" id="lolbit-accent-option" style="display:none;">🦊 Lolbit Dual</option>
+        </select>
+      </div>
+
+      <!-- Background Color -->
+      <div class="style-row">
+        <div class="style-row-text">
+          <div class="style-title">Background</div>
+          <div class="style-desc">Set the color behind app content</div>
+        </div>
+        <label class="color-pill">
+          <input type="color" id="bg-color-picker" onchange="setCustomBg(this.value)" />
+          <span id="bg-hex-label">#212121</span>
+        </label>
+      </div>
+
+      <!-- Foreground Color -->
+      <div class="style-row" style="border-bottom:none;">
+        <div class="style-row-text">
+          <div class="style-title">Foreground</div>
+          <div class="style-desc">Choose the main text color</div>
+        </div>
+        <label class="color-pill">
+          <input type="color" id="fg-color-picker" onchange="setCustomFg(this.value)" />
+          <span id="fg-hex-label">#ECECEC</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Chat Area -->
   <div class="main-wrapper">
     <header>
@@ -75,7 +171,7 @@
 
       <div class="header-right">
         <span class="motto-tag" title="Solbat 1.1 Core Principle">Logic Over Luck · Brilliant, Intelligent, Talented</span>
-        <button class="icon-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Light / Dark Mode">☀️</button>
+        <button class="icon-btn" onclick="openStyleModal()" title="Visual style & themes">🎨</button>
       </div>
     </header>
 
@@ -167,6 +263,7 @@
     </section>
   </div>
 
+  <script src="theme.js"></script>
   <script src="tools.js"></script>
   <script src="ui.js"></script>
   <script src="app.js"></script>
