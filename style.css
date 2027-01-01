@@ -27,8 +27,8 @@ body.light-mode {
   --svg-stroke: #18181b;
 }
 
-/* Secret Lolbit Theme (Triggered when username contains "lolbit") */
-body.lolbit-theme {
+/* Secret Lolbit Theme — Light Mode (White, Purple, Orange) */
+body.lolbit-theme.light-mode {
   --bg-sidebar: #f5f3ff;
   --bg-main: #ffffff;
   --bg-surface: #ede9fe;
@@ -41,9 +41,28 @@ body.lolbit-theme {
   --svg-stroke: #9333ea;
 }
 
+/* Secret Lolbit Theme — Dark Mode (Deep Violet-Black, Neon Orange, Purple) */
+body.lolbit-theme:not(.light-mode) {
+  --bg-sidebar: #130d1d;
+  --bg-main: #1b1329;
+  --bg-surface: #281c3d;
+  --bg-hover: #362552;
+  --border-subtle: #4c3375;
+  --text-main: #f3e8ff;
+  --text-muted: #c084fc;
+  --send-bg: linear-gradient(135deg, #9333ea, #f97316);
+  --send-fg: #ffffff;
+  --svg-stroke: #f97316;
+}
+
 body.lolbit-theme .user .bubble { background: linear-gradient(135deg, #9333ea, #f97316); color: #ffffff; }
-body.lolbit-theme .ai-avatar { border-color: #f97316; background: #fff7ed; }
+body.lolbit-theme .ai-avatar { border-color: #f97316; background: #281c3d; }
+body.lolbit-theme.light-mode .ai-avatar { background: #fff7ed; }
 body.lolbit-theme .model-version { color: #f97316; font-weight: 700; }
+
+.lolbit-header-badge { display: none; width: 26px; height: 26px; border-radius: 6px; image-rendering: pixelated; border: 1px solid #f97316; transition: transform 0.2s ease; }
+.lolbit-header-badge:hover { transform: scale(1.15) rotate(-5deg); }
+body.lolbit-theme .lolbit-header-badge { display: inline-block; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
 body { background: var(--bg-main); color: var(--text-main); height: 100vh; display: flex; overflow: hidden; transition: background 0.2s, color 0.2s; }
