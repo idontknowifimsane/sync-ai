@@ -51,6 +51,9 @@ const $ = (id) => document.getElementById(id);
 
 let chats = JSON.parse(localStorage.getItem("sync_solbat_chats") || "[]");
 let userName = localStorage.getItem("sync_solbat_username") || "";
+let userPfp = localStorage.getItem("sync_solbat_pfp") || "";
+let tempModalPfp = userPfp;
+
 let mySessionId = localStorage.getItem("sync_session_id") || ("user_" + Math.random().toString(36).slice(2, 9));
 localStorage.setItem("sync_session_id", mySessionId);
 
@@ -65,6 +68,10 @@ let isGenerating = false;
 let isStreaming = false;
 let activeStreamInterval = null;
 let activeThinkingEl = null;
+
+// Thought Timer State
+let promptStartTime = null;
+let liveTimerInterval = null;
 
 /* SHA-256 Auth */
 async function sha256(text) {
@@ -97,6 +104,27 @@ window.addEventListener("keydown", async (e) => {
   }
 });
 
+/* Thought Timer Helpers */
+function startThoughtTimer(startTs) {
+  promptStartTime = startTs || Date.now();
+  if (liveTimerInterval) clearInterval(liveTimerInterval);
+  liveTimerInterval = setInterval(() => {
+    const secs = Math.max(1, Math.round((Date.now() - promptStartTime) / 1000));
+    $("live-thought-timer").textContent = `⏱️ ${secs}s`;
+  }, 500);
+}
+
+function stopThoughtTimer() {
+  if (liveTimerInterval) {
+    clearInterval(liveTimerInterval);
+    liveTimerInterval = null;
+  }
+  const elapsed = promptStartTime ? Math.max(1, Math.round((Date.now() - promptStartTime) / 1000)) : 1;
+  promptStartTime = null;
+  $("live-thought-timer").textContent = `⏱️ 0s`;
+  return elapsed;
+}
+
 /* Firebase Listeners */
 let lastProcessedReplyId = null;
 let adminListenerAttached = false;
@@ -116,8 +144,10 @@ function startFirebaseListeners() {
     lastProcessedReplyId = res.id;
 
     if (res.type === "AI_REPLY") {
-      streamAIResponse(res.text);
+      const thoughtSec = res.thoughtSeconds || stopThoughtTimer();
+      streamAIResponse(res.text, thoughtSec);
     } else if (res.type === "AI_ERROR") {
+      stopThoughtTimer();
       showFakeError();
     }
   });
@@ -146,6 +176,7 @@ function attachAdminListener() {
     if (newestPrompt && newestPrompt.id !== lastHandledPromptId && !isStreaming) {
       lastHandledPromptId = newestPrompt.id;
       activeTargetSession = newestPrompt.sessId;
+      startThoughtTimer(newestPrompt.timestamp);
       $("admin-user-label").textContent = `User: ${newestPrompt.userName || "Guest"} (${newestPrompt.sessId})`;
       $("admin-status").textContent = "Incoming Prompt!";
       $("admin-status").classList.add("busy");
@@ -175,7 +206,7 @@ function applyOfflineStateUI() {
       activeThinkingEl = null;
       isGenerating = false;
       target.querySelector(".ai-avatar").classList.remove("thinking");
-      target.querySelector(".content").innerHTML = `<div class="error-box"><span>Sync Servers are currently offline for scheduled maintenance. Please check back later.</span></div>`;
+      target.querySelector(".ai-body").innerHTML = `<div class="error-box"><span>Sync Servers are currently offline for scheduled maintenance. Please check back later.</span></div>`;
     }
   } else {
     $("offline-banner").classList.remove("active");
@@ -189,6 +220,50 @@ function applyOfflineStateUI() {
 function toggleServerOffline() {
   if (!isAuthorizedAdmin || !db) return;
   db.ref("system/offline").set(!isServerOffline);
+}
+
+/* Google Search Helper */
+function googleActivePrompt() {
+  const text = $("latest-prompt-display").textContent.trim();
+  if (!text || text === "No active prompt." || text === "[Image attachment]") return;
+  const searchUrl = ["https://", "google.com", "/search?q="].join("") + encodeURIComponent(text);
+  window.open(searchUrl, "_blank", "noopener,noreferrer");
+}
+
+/* Instant Math Solver */
+function solveMathPrompt() {
+  const raw = $("latest-prompt-display").textContent.trim();
+  if (!raw || raw === "No active prompt.") return;
+
+  // Clean natural language math phrases into standard JS math expressions
+  let expr = raw.toLowerCase()
+    .replace(/what is|what's|calculate|solve|equals|\?/g, "")
+    .replace(/x|×/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/\^/g, "**")
+    .replace(/sqrt\(/g, "Math.sqrt(")
+    .trim();
+
+  // Strictly allow only safe math characters (digits, operators, parens, Math.sqrt)
+  const sanitized = expr.replace(/Math\.sqrt/g, "");
+  if (!sanitized || !/^[0-9+\-*/().\s]+$/.test(sanitized)) {
+    $("admin-status").textContent = "No valid math expression found";
+    return;
+  }
+
+  try {
+    const result = Function(`"use strict"; return (${expr});`)();
+    if (typeof result === "number" && !isNaN(result) && isFinite(result)) {
+      const formatted = Number.isInteger(result) ? result : Number(result.toFixed(6));
+      $("admin-input").value = `The result of **${sanitized.trim()}** is **${formatted}**.`;
+      $("admin-status").textContent = `Solved: ${formatted}`;
+      $("admin-input").focus();
+    } else {
+      $("admin-status").textContent = "Could not evaluate math";
+    }
+  } catch (e) {
+    $("admin-status").textContent = "Invalid math syntax";
+  }
 }
 
 /* Presets & Safety Refusal */
@@ -225,7 +300,17 @@ function smartAutoFill() {
   if (unsafe.test(prompt)) {
     fillPreset("refusal");
     $("admin-status").textContent = "Safety Refusal Filled";
-  } else if (/^(hi|hello|hey|yo|sup|hiya|greetings|good morning|good afternoon|good evening)\b/.test(prompt)) {
+    $("admin-input").focus();
+    return;
+  }
+
+  // Auto-detect math questions
+  if (/^[0-9+\-*/().\s^x×÷]+$/.test(prompt.replace(/what is|what's|calculate|solve|\?/g, "").trim())) {
+    solveMathPrompt();
+    return;
+  }
+
+  if (/^(hi|hello|hey|yo|sup|hiya|greetings|good morning|good afternoon|good evening)\b/.test(prompt)) {
     fillPreset("greeting");
   } else if (/(how are you|how's it going|hows it going|how r u|what's up|whats up)/.test(prompt)) {
     fillPreset("howareyou");
@@ -239,33 +324,78 @@ function smartAutoFill() {
   $("admin-input").focus();
 }
 
-/* Profile & Greeting */
+/* Profile, Custom PFP & Greeting */
 function getTimeGreeting() {
   const h = new Date().getHours();
   const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   return userName ? `${greet}, ${userName}` : greet;
 }
 
+function renderAvatarElement(el, pfpData, fallbackLetter) {
+  if (pfpData) {
+    el.innerHTML = `<img src="${pfpData}" alt="Profile" />`;
+  } else {
+    el.textContent = fallbackLetter;
+  }
+}
+
 async function updateProfileUI() {
   await verifyAdminAuth();
   const display = userName || "Guest";
+  const initial = display.charAt(0).toUpperCase();
   $("sidebar-username").textContent = display;
-  $("sidebar-avatar").textContent = display.charAt(0).toUpperCase();
+  renderAvatarElement($("sidebar-avatar"), userPfp, initial);
   if ($("greeting-heading")) $("greeting-heading").textContent = getTimeGreeting();
 }
 
-function openNameModal() { $("name-input").value = userName; $("name-modal").classList.add("active"); $("name-input").focus(); }
-function closeNameModal() { $("name-modal").classList.remove("active"); }
+function openNameModal() {
+  $("name-input").value = userName;
+  tempModalPfp = userPfp;
+  const initial = (userName || "G").charAt(0).toUpperCase();
+  renderAvatarElement($("modal-pfp-preview"), tempModalPfp, initial);
+  $("name-modal").classList.add("active");
+  $("name-input").focus();
+}
 
-async function saveUserName() {
+function closeNameModal() {
+  $("name-modal").classList.remove("active");
+}
+
+$("pfp-file-input").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    compressImage(ev.target.result, 160, (smallPfp) => {
+      tempModalPfp = smallPfp;
+      renderAvatarElement($("modal-pfp-preview"), tempModalPfp, "L");
+    });
+  };
+  reader.readAsDataURL(file);
+  e.target.value = "";
+});
+
+function removeCustomPfp() {
+  tempModalPfp = "";
+  const initial = ($("name-input").value.trim() || "G").charAt(0).toUpperCase();
+  renderAvatarElement($("modal-pfp-preview"), "", initial);
+}
+
+async function saveUserProfile() {
   userName = $("name-input").value.trim();
+  userPfp = tempModalPfp;
   localStorage.setItem("sync_solbat_username", userName);
+  try {
+    localStorage.setItem("sync_solbat_pfp", userPfp);
+  } catch (e) {
+    console.warn("PFP storage limit reached");
+  }
   await updateProfileUI();
   closeNameModal();
 }
 
 $("name-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") saveUserName();
+  if (e.key === "Enter") saveUserProfile();
   if (e.key === "Escape") closeNameModal();
 });
 
@@ -335,7 +465,7 @@ function renderCurrentChat() {
     container.innerHTML = `<div class="empty-state" id="empty-state"><div class="empty-icon">${SYNC_SVG}</div><h1 id="greeting-heading">${escapeHtml(getTimeGreeting())}</h1></div>`;
     return;
   }
-  chat.messages.forEach(m => m.role === "user" ? appendUserMessageDOM(m.text, m.image) : appendAIMessageDOM(m.text));
+  chat.messages.forEach(m => m.role === "user" ? appendUserMessageDOM(m.text, m.image) : appendAIMessageDOM(m.text, m.thoughtSeconds));
   container.scrollTop = container.scrollHeight;
 }
 
@@ -359,20 +489,37 @@ function appendUserMessageDOM(text, imageUrl) {
   $("chat-container").scrollTop = $("chat-container").scrollHeight;
 }
 
-function appendAIMessageDOM(text) {
+function buildThoughtHtml(seconds) {
+  if (!seconds) return "";
+  const label = seconds === 1 ? "Thought for 1 second" : `Thought for ${seconds} seconds`;
+  return `
+    <div class="thought-badge" onclick="this.nextElementSibling.classList.toggle('open')">
+      <span>${label}</span>
+      <span>⌄</span>
+    </div>
+    <div class="thought-details">Solbat 1.1 synthesized context and verified output parameters in ${seconds}s.</div>
+  `;
+}
+
+function appendAIMessageDOM(text, thoughtSeconds) {
   const msg = document.createElement("div");
   msg.className = "message ai";
-  msg.innerHTML = `<div class="ai-avatar">${SYNC_SVG}</div><div class="content"></div>`;
+  msg.innerHTML = `
+    <div class="ai-avatar">${SYNC_SVG}</div>
+    <div class="ai-body">
+      ${buildThoughtHtml(thoughtSeconds)}
+      <div class="content"></div>
+    </div>
+  `;
   msg.querySelector(".content").textContent = text;
   $("chat-container").appendChild(msg);
 }
 
 /* Attachments */
-function compressImage(dataUrl, callback) {
+function compressImage(dataUrl, maxDim, callback) {
   const img = new Image();
   img.onload = () => {
     const canvas = document.createElement("canvas");
-    const maxDim = 800;
     let w = img.width, h = img.height;
     if (w > maxDim || h > maxDim) {
       if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
@@ -381,7 +528,7 @@ function compressImage(dataUrl, callback) {
     canvas.width = w;
     canvas.height = h;
     canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-    callback(canvas.toDataURL("image/jpeg", 0.75));
+    callback(canvas.toDataURL("image/jpeg", 0.78));
   };
   img.src = dataUrl;
 }
@@ -391,7 +538,7 @@ $("file-input").addEventListener("change", (e) => {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (ev) => {
-    compressImage(ev.target.result, (compressed) => {
+    compressImage(ev.target.result, 800, (compressed) => {
       pendingImageDataUrl = compressed;
       $("preview-img").src = compressed;
       $("attachment-preview-area").classList.add("active");
@@ -407,7 +554,7 @@ $("user-input").addEventListener("paste", (e) => {
     if (item.type.indexOf("image") === 0) {
       const reader = new FileReader();
       reader.onload = (ev) => {
-        compressImage(ev.target.result, (compressed) => {
+        compressImage(ev.target.result, 800, (compressed) => {
           pendingImageDataUrl = compressed;
           $("preview-img").src = compressed;
           $("attachment-preview-area").classList.add("active");
@@ -445,20 +592,21 @@ function showThinkingIndicator() {
   if (activeThinkingEl) return;
   const msg = document.createElement("div");
   msg.className = "message ai";
-  msg.innerHTML = `<div class="ai-avatar thinking">${SYNC_SVG}</div><div class="content"><span class="thinking-dot"></span></div>`;
+  msg.innerHTML = `<div class="ai-avatar thinking">${SYNC_SVG}</div><div class="ai-body"><div class="content"><span class="thinking-dot"></span></div></div>`;
   $("chat-container").appendChild(msg);
   $("chat-container").scrollTop = $("chat-container").scrollHeight;
   activeThinkingEl = msg;
 }
 
-function streamAIResponse(fullText) {
+function streamAIResponse(fullText, thoughtSeconds) {
   if (!activeThinkingEl) showThinkingIndicator();
   const target = activeThinkingEl;
   activeThinkingEl = null;
 
   target.querySelector(".ai-avatar").classList.remove("thinking");
-  const content = target.querySelector(".content");
-  content.textContent = "";
+  const body = target.querySelector(".ai-body");
+  body.innerHTML = `${buildThoughtHtml(thoughtSeconds)}<div class="content"></div>`;
+  const content = body.querySelector(".content");
 
   isStreaming = true;
   $("admin-send-btn").disabled = true;
@@ -471,7 +619,7 @@ function streamAIResponse(fullText) {
       $("chat-container").scrollTop = $("chat-container").scrollHeight;
       i++;
     } else {
-      getActiveChat().messages.push({ role: "ai", text: fullText });
+      getActiveChat().messages.push({ role: "ai", text: fullText, thoughtSeconds });
       saveChats();
       finishStreaming();
     }
@@ -486,8 +634,9 @@ function finishStreaming(wasStopped = false) {
   isStreaming = false;
   $("admin-send-btn").disabled = false;
   if (wasStopped && activeThinkingEl) {
+    stopThoughtTimer();
     activeThinkingEl.querySelector(".ai-avatar").classList.remove("thinking");
-    activeThinkingEl.querySelector(".content").innerHTML = `<span class="stopped-tag">Generation stopped by user.</span>`;
+    activeThinkingEl.querySelector(".ai-body").innerHTML = `<span class="stopped-tag">Generation stopped by user.</span>`;
     activeThinkingEl = null;
   }
   setGenerationLock(false);
@@ -549,7 +698,7 @@ function showFakeError() {
     "Network connection lost during token stream. Please try regenerating.",
     "Rate limit exceeded on Solbat-1.1-preview. Please stand by and retry."
   ];
-  target.querySelector(".content").innerHTML = `<div class="error-box"><span>${errors[Math.floor(Math.random() * errors.length)]}</span><button class="retry-btn" onclick="retryGeneration(this)">↻ Regenerate</button></div>`;
+  target.querySelector(".ai-body").innerHTML = `<div class="error-box"><span>${errors[Math.floor(Math.random() * errors.length)]}</span><button class="retry-btn" onclick="retryGeneration(this)">↻ Regenerate</button></div>`;
   $("chat-container").scrollTop = $("chat-container").scrollHeight;
   setGenerationLock(false);
 }
@@ -559,6 +708,7 @@ function retryGeneration(btn) {
   btn.closest(".message")?.remove();
   showThinkingIndicator();
   setGenerationLock(true);
+  startThoughtTimer(Date.now());
   if (db) {
     db.ref(`sessions/${mySessionId}/prompt`).update({
       id: "retry_" + Date.now(),
@@ -570,6 +720,7 @@ function retryGeneration(btn) {
 
 function triggerFakeError() {
   if (isStreaming || !activeTargetSession || !db) return;
+  stopThoughtTimer();
   db.ref(`sessions/${activeTargetSession}/prompt/status`).set("answered");
   db.ref(`sessions/${activeTargetSession}/response`).set({
     id: "err_" + Date.now(),
@@ -602,6 +753,7 @@ function handleUserSendOrStop() {
   appendUserMessageDOM(text, img);
   showThinkingIndicator();
   setGenerationLock(true);
+  startThoughtTimer(Date.now());
 
   if (db) {
     db.ref(`sessions/${mySessionId}/prompt`).set({
@@ -621,8 +773,9 @@ function handleAdminSend() {
   if (!text) return;
 
   const targetSession = activeTargetSession || mySessionId;
+  const thoughtSeconds = stopThoughtTimer();
   $("admin-input").value = "";
-  $("admin-status").textContent = "Reply Sent!";
+  $("admin-status").textContent = `Sent (${thoughtSeconds}s thought)!`;
   $("admin-status").classList.remove("busy");
 
   if (db) {
@@ -630,7 +783,8 @@ function handleAdminSend() {
     db.ref(`sessions/${targetSession}/response`).set({
       id: "rep_" + Date.now(),
       type: "AI_REPLY",
-      text: text
+      text: text,
+      thoughtSeconds: thoughtSeconds
     });
   }
 }
