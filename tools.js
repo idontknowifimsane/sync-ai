@@ -36,6 +36,56 @@ function wrapSelection(marker) {
   ta.focus();
 }
 
+/* Auto-Punctuation & Grammar Polisher */
+function autoPunctuateReply() {
+  const ta = document.getElementById("admin-input");
+  let text = ta.value.trim();
+  if (!text) return;
+
+  // Expand common shorthand contractions
+  const fixes = [
+    [/\bi\b/g, "I"],
+    [/\bim\b/gi, "I'm"],
+    [/\bive\b/gi, "I've"],
+    [/\bidk\b/gi, "I don't know"],
+    [/\bdont\b/gi, "don't"],
+    [/\bcant\b/gi, "can't"],
+    [/\bwont\b/gi, "won't"],
+    [/\bdidnt\b/gi, "didn't"],
+    [/\bisnt\b/gi, "isn't"],
+    [/\barent\b/gi, "aren't"],
+    [/\byoure\b/gi, "you're"],
+    [/\btheyre\b/gi, "they're"],
+    [/\bwere\b/gi, "we're"],
+    [/\bwhats\b/gi, "what's"],
+    [/\bthats\b/gi, "that's"],
+    [/\bits\b/gi, "it's"],
+    [/\bheres\b/gi, "here's"]
+  ];
+
+  fixes.forEach(([pattern, replacement]) => {
+    text = text.replace(pattern, (match) => {
+      if (match[0] === match[0].toUpperCase() && match.length > 1) {
+        return replacement[0].toUpperCase() + replacement.slice(1);
+      }
+      return replacement;
+    });
+  });
+
+  // Capitalize first letter of the message and after sentence endings (. ! ?)
+  text = text.replace(/(^\s*[a-z])|([.!?]\s+[a-z])/g, (m) => m.toUpperCase());
+
+  // Add ending punctuation if missing
+  if (!/[.!?*`]$/.test(text)) {
+    const isQuestion = /^(who|what|where|when|why|how|is|are|do|does|did|can|could|would|should|will)\b/i.test(text);
+    text += isQuestion ? "?" : ".";
+  }
+
+  ta.value = text;
+  document.getElementById("admin-status").textContent = "Grammar Fixed!";
+  ta.focus();
+}
+
 /* Google Search & Instant Math Solver */
 function googleActivePrompt() {
   const text = document.getElementById("latest-prompt-display").textContent.trim();
