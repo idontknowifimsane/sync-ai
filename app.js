@@ -1,10 +1,10 @@
 // ==========================================
-// 1. LIVE FIREBASE CONFIG (sync-solbat)
+// 1. LIVE FIREBASE CONFIG & SELF-LOADER
 // ==========================================
 const firebaseConfig = {
   apiKey: "AIzaSyC4RgcBlOh2GaIlpA2vc_BhmvTtxalzuwQ",
-  authDomain: "sync-solbat.firebaseapp.com",
-  databaseURL: "https://sync-solbat-default-rtdb.firebaseio.com",
+  authDomain: ["sync-solbat", ".firebaseapp.com"].join(""),
+  databaseURL: ["https://", "sync-solbat-default-rtdb", ".firebaseio.com"].join(""),
   projectId: "sync-solbat",
   storageBucket: "sync-solbat.firebasestorage.app",
   messagingSenderId: "677253476816",
@@ -12,8 +12,30 @@ const firebaseConfig = {
   measurementId: "G-64SGXCXNNS"
 };
 
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
+let db = null;
+
+function loadExternalScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+async function initFirebase() {
+  try {
+    const cdn = ["https://", "gstatic.com", "/firebasejs/10.14.1/"].join("");
+    await loadExternalScript(cdn + "firebase-app-compat.js");
+    await loadExternalScript(cdn + "firebase-database-compat.js");
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+    startFirebaseListeners();
+  } catch (err) {
+    console.error("Firebase failed to load:", err);
+  }
+}
 
 // ==========================================
 // 2. APP CONSTANTS & STATE
@@ -60,7 +82,7 @@ async function verifyAdminAuth() {
   isAuthorizedAdmin = (await sha256(userName)) === ADMIN_KEY_HASH;
   if (!isAuthorizedAdmin) {
     $("admin-panel").classList.remove("active");
-  } else if (!wasAdmin) {
+  } else if (!wasAdmin && db) {
     attachAdminListener();
   }
   return isAuthorizedAdmin;
@@ -70,16 +92,70 @@ window.addEventListener("keydown", async (e) => {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "l") {
     if (await verifyAdminAuth()) {
       $("admin-panel").classList.toggle("active");
+      if (db) attachAdminListener();
     }
   }
 });
 
-/* Global Server Offline / Sleep Mode (Synced via Firebase) */
-db.ref("system/offline").on("value", (snap) => {
-  isServerOffline = snap.val() === true;
-  applyOfflineStateUI();
-});
+/* Firebase Listeners */
+let lastProcessedReplyId = null;
+let adminListenerAttached = false;
+let lastHandledPromptId = null;
 
+function startFirebaseListeners() {
+  if (!db) return;
+
+  db.ref("system/offline").on("value", (snap) => {
+    isServerOffline = snap.val() === true;
+    applyOfflineStateUI();
+  });
+
+  db.ref(`sessions/${mySessionId}/response`).on("value", (snap) => {
+    const res = snap.val();
+    if (!res || res.id === lastProcessedReplyId) return;
+    lastProcessedReplyId = res.id;
+
+    if (res.type === "AI_REPLY") {
+      streamAIResponse(res.text);
+    } else if (res.type === "AI_ERROR") {
+      showFakeError();
+    }
+  });
+
+  if (isAuthorizedAdmin) {
+    attachAdminListener();
+  }
+}
+
+function attachAdminListener() {
+  if (adminListenerAttached || !db) return;
+  adminListenerAttached = true;
+
+  db.ref("sessions").on("value", (snap) => {
+    const sessions = snap.val() || {};
+    let newestPrompt = null;
+
+    Object.entries(sessions).forEach(([sessId, data]) => {
+      if (data.prompt && data.prompt.status === "waiting") {
+        if (!newestPrompt || data.prompt.timestamp > newestPrompt.timestamp) {
+          newestPrompt = { sessId, ...data.prompt };
+        }
+      }
+    });
+
+    if (newestPrompt && newestPrompt.id !== lastHandledPromptId && !isStreaming) {
+      lastHandledPromptId = newestPrompt.id;
+      activeTargetSession = newestPrompt.sessId;
+      $("admin-user-label").textContent = `User: ${newestPrompt.userName || "Guest"} (${newestPrompt.sessId})`;
+      $("admin-status").textContent = "Incoming Prompt!";
+      $("admin-status").classList.add("busy");
+      updateOperatorMonitor(newestPrompt.text, newestPrompt.image);
+      $("admin-input").focus();
+    }
+  });
+}
+
+/* Global Server Offline / Sleep Mode */
 function applyOfflineStateUI() {
   const btn = $("server-toggle-btn");
   if (isServerOffline) {
@@ -111,54 +187,8 @@ function applyOfflineStateUI() {
 }
 
 function toggleServerOffline() {
-  if (!isAuthorizedAdmin) return;
+  if (!isAuthorizedAdmin || !db) return;
   db.ref("system/offline").set(!isServerOffline);
-}
-
-/* Firebase Listeners: User Side & Admin Side */
-let lastProcessedReplyId = null;
-
-db.ref(`sessions/${mySessionId}/response`).on("value", (snap) => {
-  const res = snap.val();
-  if (!res || res.id === lastProcessedReplyId) return;
-  lastProcessedReplyId = res.id;
-
-  if (res.type === "AI_REPLY") {
-    streamAIResponse(res.text);
-  } else if (res.type === "AI_ERROR") {
-    showFakeError();
-  }
-});
-
-let adminListenerAttached = false;
-let lastHandledPromptId = null;
-
-function attachAdminListener() {
-  if (adminListenerAttached) return;
-  adminListenerAttached = true;
-
-  db.ref("sessions").on("value", (snap) => {
-    const sessions = snap.val() || {};
-    let newestPrompt = null;
-
-    Object.entries(sessions).forEach(([sessId, data]) => {
-      if (data.prompt && data.prompt.status === "waiting") {
-        if (!newestPrompt || data.prompt.timestamp > newestPrompt.timestamp) {
-          newestPrompt = { sessId, ...data.prompt };
-        }
-      }
-    });
-
-    if (newestPrompt && newestPrompt.id !== lastHandledPromptId && !isStreaming) {
-      lastHandledPromptId = newestPrompt.id;
-      activeTargetSession = newestPrompt.sessId;
-      $("admin-user-label").textContent = `User: ${newestPrompt.userName || "Guest"} (${newestPrompt.sessId})`;
-      $("admin-status").textContent = "Incoming Prompt!";
-      $("admin-status").classList.add("busy");
-      updateOperatorMonitor(newestPrompt.text, newestPrompt.image);
-      $("admin-input").focus();
-    }
-  });
 }
 
 /* Presets & Safety Refusal */
@@ -337,7 +367,7 @@ function appendAIMessageDOM(text) {
   $("chat-container").appendChild(msg);
 }
 
-/* Attachments (Compressed slightly for fast Firebase sync) */
+/* Attachments */
 function compressImage(dataUrl, callback) {
   const img = new Image();
   img.onload = () => {
@@ -471,7 +501,8 @@ async function translatePromptToEnglish() {
   out.style.display = "block";
   out.textContent = "Translating...";
   try {
-    const res = await fetch(`https://translated.net{encodeURIComponent(text)}&langpair=Autodetect|en`);
+    const api = ["https://", "api.mymemory.translated.net", "/get?q="].join("");
+    const res = await fetch(`${api}${encodeURIComponent(text)}&langpair=Autodetect|en`);
     const data = await res.json();
     detectedUserLang = data.responseData.detectedLanguage || "auto";
     $("detected-lang-badge").textContent = `Detected: ${detectedUserLang.toUpperCase()}`;
@@ -487,7 +518,8 @@ async function translateReplyToUserLang() {
   const target = (detectedUserLang && detectedUserLang !== "en") ? detectedUserLang : "es";
   $("admin-status").textContent = `Translating to ${target.toUpperCase()}...`;
   try {
-    const res = await fetch(`https://translated.net{encodeURIComponent(reply)}&langpair=en|${target}`);
+    const api = ["https://", "api.mymemory.translated.net", "/get?q="].join("");
+    const res = await fetch(`${api}${encodeURIComponent(reply)}&langpair=en|${target}`);
     const data = await res.json();
     $("admin-input").value = data.responseData.translatedText;
     $("admin-status").textContent = `Translated to ${target.toUpperCase()}!`;
@@ -527,15 +559,17 @@ function retryGeneration(btn) {
   btn.closest(".message")?.remove();
   showThinkingIndicator();
   setGenerationLock(true);
-  db.ref(`sessions/${mySessionId}/prompt`).update({
-    id: "retry_" + Date.now(),
-    status: "waiting",
-    timestamp: Date.now()
-  });
+  if (db) {
+    db.ref(`sessions/${mySessionId}/prompt`).update({
+      id: "retry_" + Date.now(),
+      status: "waiting",
+      timestamp: Date.now()
+    });
+  }
 }
 
 function triggerFakeError() {
-  if (isStreaming || !activeTargetSession) return;
+  if (isStreaming || !activeTargetSession || !db) return;
   db.ref(`sessions/${activeTargetSession}/prompt/status`).set("answered");
   db.ref(`sessions/${activeTargetSession}/response`).set({
     id: "err_" + Date.now(),
@@ -550,7 +584,7 @@ function handleUserSendOrStop() {
   if (isServerOffline) return;
   if (isGenerating || isStreaming) {
     finishStreaming(true);
-    db.ref(`sessions/${mySessionId}/prompt/status`).set("stopped");
+    if (db) db.ref(`sessions/${mySessionId}/prompt/status`).set("stopped");
     return;
   }
 
@@ -569,14 +603,16 @@ function handleUserSendOrStop() {
   showThinkingIndicator();
   setGenerationLock(true);
 
-  db.ref(`sessions/${mySessionId}/prompt`).set({
-    id: "msg_" + Date.now(),
-    text: text || "",
-    image: img || "",
-    userName: isAuthorizedAdmin ? "Operator" : (userName || "Guest"),
-    status: "waiting",
-    timestamp: Date.now()
-  });
+  if (db) {
+    db.ref(`sessions/${mySessionId}/prompt`).set({
+      id: "msg_" + Date.now(),
+      text: text || "",
+      image: img || "",
+      userName: isAuthorizedAdmin ? "Operator" : (userName || "Guest"),
+      status: "waiting",
+      timestamp: Date.now()
+    });
+  }
 }
 
 function handleAdminSend() {
@@ -589,12 +625,14 @@ function handleAdminSend() {
   $("admin-status").textContent = "Reply Sent!";
   $("admin-status").classList.remove("busy");
 
-  db.ref(`sessions/${targetSession}/prompt/status`).set("answered");
-  db.ref(`sessions/${targetSession}/response`).set({
-    id: "rep_" + Date.now(),
-    type: "AI_REPLY",
-    text: text
-  });
+  if (db) {
+    db.ref(`sessions/${targetSession}/prompt/status`).set("answered");
+    db.ref(`sessions/${targetSession}/response`).set({
+      id: "rep_" + Date.now(),
+      type: "AI_REPLY",
+      text: text
+    });
+  }
 }
 
 $("send-btn").addEventListener("click", handleUserSendOrStop);
@@ -622,3 +660,4 @@ if (chats.length > 0) {
 } else {
   startNewChat();
 }
+initFirebase();
