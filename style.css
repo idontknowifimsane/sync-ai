@@ -60,6 +60,22 @@ body.lolbit-theme .ai-avatar { border-color: #f97316; background: #281c3d; }
 body.lolbit-theme.light-mode .ai-avatar { background: #fff7ed; }
 body.lolbit-theme .model-version { color: #f97316; font-weight: 700; }
 
+/* High Contrast & Accent Overrides */
+body.high-contrast { --border-subtle: #71717a; --text-muted: #d4d4d8; }
+body.light-mode.high-contrast { --border-subtle: #3f3f46; --text-muted: #374151; }
+
+body[data-accent="blue"] { --send-bg: #2563eb; --send-fg: #ffffff; }
+body[data-accent="blue"] .user .bubble { background: #2563eb; color: #ffffff; }
+
+body[data-accent="purple"] { --send-bg: #9333ea; --send-fg: #ffffff; }
+body[data-accent="purple"] .user .bubble { background: #9333ea; color: #ffffff; }
+
+body[data-accent="orange"] { --send-bg: #f97316; --send-fg: #ffffff; }
+body[data-accent="orange"] .user .bubble { background: #f97316; color: #ffffff; }
+
+body[data-accent="lolbit"] { --send-bg: linear-gradient(135deg, #9333ea, #f97316); --send-fg: #ffffff; }
+body[data-accent="lolbit"] .user .bubble { background: linear-gradient(135deg, #9333ea, #f97316); color: #ffffff; }
+
 .lolbit-header-badge { display: none; width: 26px; height: 26px; border-radius: 6px; image-rendering: pixelated; border: 1px solid #f97316; transition: transform 0.2s ease; }
 .lolbit-header-badge:hover { transform: scale(1.15) rotate(-5deg); }
 body.lolbit-theme .lolbit-header-badge { display: inline-block; }
@@ -84,7 +100,7 @@ body { background: var(--bg-main); color: var(--text-main); height: 100vh; displ
 .history-item:hover .delete-chat { opacity: 1; }
 .delete-chat:hover { color: #ef4444; }
 
-/* Profile Footer & Modal */
+/* Profile Footer & Modals */
 .sidebar-footer { border-top: 1px solid var(--border-subtle); padding-top: 10px; margin-top: 8px; }
 .user-profile-btn { width: 100%; display: flex; align-items: center; gap: 10px; background: transparent; border: none; color: var(--text-main); padding: 8px 10px; border-radius: 10px; cursor: pointer; text-align: left; }
 .user-profile-btn:hover { background: var(--bg-surface); }
@@ -107,6 +123,26 @@ body { background: var(--bg-main); color: var(--text-main); height: 100vh; displ
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .modal-cancel { background: transparent; border: 1px solid var(--border-subtle); color: var(--text-main); padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
 .modal-save { background: var(--send-bg); color: var(--send-fg); border: none; padding: 7px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+
+/* Visual Style Modal */
+.style-modal-card { max-width: 520px; width: 94%; padding: 22px 24px; }
+.style-modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.style-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border-subtle); }
+.style-row-text { flex: 1; min-width: 0; }
+.style-title { font-size: 0.92rem; font-weight: 600; margin-bottom: 2px; }
+.style-desc { font-size: 0.78rem; color: var(--text-muted); }
+.style-control-group { display: flex; align-items: center; gap: 6px; }
+
+.mode-cards { display: flex; gap: 8px; }
+.mode-card { width: 52px; height: 36px; border-radius: 8px; border: 2px solid var(--border-subtle); background: var(--bg-surface); padding: 3px; cursor: pointer; display: flex; overflow: hidden; }
+.mode-card.active { border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6; }
+.mode-split { width: 100%; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #f4f4f5 50%, #18181b 50%); }
+.mode-light-box { width: 100%; height: 100%; border-radius: 4px; background: #f4f4f5; }
+.mode-dark-box { width: 100%; height: 100%; border-radius: 4px; background: #18181b; }
+
+.style-select { background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border-subtle); padding: 7px 12px; border-radius: 999px; font-size: 0.84rem; outline: none; cursor: pointer; }
+.color-pill { display: inline-flex; align-items: center; gap: 8px; background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 5px 12px 5px 7px; border-radius: 999px; font-size: 0.82rem; font-family: monospace; cursor: pointer; }
+.color-pill input[type="color"] { width: 22px; height: 22px; border: none; border-radius: 50%; background: transparent; cursor: pointer; padding: 0; }
 
 /* Main Workspace */
 .main-wrapper { flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; }
