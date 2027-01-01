@@ -31,8 +31,7 @@ function renderAvatarElement(el, pfpData, fallback, checkName = userName) {
 
 async function updateProfileUI() {
   if (typeof verifyAdminAuth === "function") await verifyAdminAuth();
-  const hasLolbit = userName.toLowerCase().includes("lolbit");
-  document.body.classList.toggle("lolbit-theme", hasLolbit);
+  if (typeof syncLolbitOptions === "function") syncLolbitOptions();
 
   const display = userName || "Guest";
   byId("sidebar-username").textContent = display;
