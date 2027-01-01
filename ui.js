@@ -18,10 +18,15 @@ function getTimeGreeting() {
   return userName ? `${greet}, ${userName}` : greet;
 }
 
-function renderAvatarElement(el, pfpData, fallback) {
+function renderAvatarElement(el, pfpData, fallback, checkName = userName) {
   if (!el) return;
-  if (pfpData) el.innerHTML = `<img src="${pfpData}" alt="Profile" />`;
-  else el.textContent = fallback;
+  if (pfpData) {
+    el.innerHTML = `<img src="${pfpData}" alt="Profile" />`;
+  } else if (checkName.toLowerCase().includes("lolbit")) {
+    el.innerHTML = `<img src="lolbit.png" style="image-rendering:pixelated;" alt="Lolbit" />`;
+  } else {
+    el.textContent = fallback;
+  }
 }
 
 async function updateProfileUI() {
@@ -31,7 +36,7 @@ async function updateProfileUI() {
 
   const display = userName || "Guest";
   byId("sidebar-username").textContent = display;
-  renderAvatarElement(byId("sidebar-avatar"), userPfp, display.charAt(0).toUpperCase());
+  renderAvatarElement(byId("sidebar-avatar"), userPfp, display.charAt(0).toUpperCase(), userName);
   const heading = byId("greeting-heading");
   if (heading) heading.textContent = getTimeGreeting();
   if (typeof db !== "undefined" && db) {
@@ -42,7 +47,7 @@ async function updateProfileUI() {
 function openNameModal() {
   byId("name-input").value = userName;
   tempModalPfp = userPfp;
-  renderAvatarElement(byId("modal-pfp-preview"), tempModalPfp, (userName || "G").charAt(0).toUpperCase());
+  renderAvatarElement(byId("modal-pfp-preview"), tempModalPfp, (userName || "G").charAt(0).toUpperCase(), userName);
   byId("name-modal").classList.add("active");
   byId("name-input").focus();
 }
@@ -55,7 +60,7 @@ byId("pfp-file-input").addEventListener("change", (e) => {
   const reader = new FileReader();
   reader.onload = (ev) => compressImage(ev.target.result, 160, (small) => {
     tempModalPfp = small;
-    renderAvatarElement(byId("modal-pfp-preview"), tempModalPfp, "L");
+    renderAvatarElement(byId("modal-pfp-preview"), tempModalPfp, "L", byId("name-input").value);
   });
   reader.readAsDataURL(file);
   e.target.value = "";
@@ -63,7 +68,8 @@ byId("pfp-file-input").addEventListener("change", (e) => {
 
 function removeCustomPfp() {
   tempModalPfp = "";
-  renderAvatarElement(byId("modal-pfp-preview"), "", (byId("name-input").value.trim() || "G").charAt(0).toUpperCase());
+  const typedName = byId("name-input").value.trim();
+  renderAvatarElement(byId("modal-pfp-preview"), "", (typedName || "G").charAt(0).toUpperCase(), typedName);
 }
 
 async function saveUserProfile() {
