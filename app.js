@@ -331,7 +331,8 @@ byId("admin-send-btn").addEventListener("click", handleAdminSend);
 byId("admin-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAdminSend(); } });
 
 /* Boot */
-applyTheme();
+syncLolbitOptions();
+renderVisualStyle();
 updateProfileUI();
 if (chats.length > 0) { currentChatId = chats[0].id; renderHistoryList(); renderCurrentChat(); } else startNewChat();
 initFirebase();
